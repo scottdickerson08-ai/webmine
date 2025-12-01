@@ -39,115 +39,17 @@ const mouseSensitivity = 0.002;
 const blocks = new Map();
 const blockSize = 1;
 
-// Texture loader
-const textureLoader = new THREE.TextureLoader();
-const textureCache = {};
-const materialUpdateCallbacks = []; // Store callbacks to update materials when textures load
-
-// Load textures
-function loadTexture(path, onLoadCallback) {
-    if (textureCache[path]) {
-        const cachedTexture = textureCache[path];
-        // If already loaded, call callback immediately
-        if (cachedTexture.image && cachedTexture.image.complete && cachedTexture.image.naturalWidth > 0) {
-            if (onLoadCallback) onLoadCallback(cachedTexture);
-        } else if (onLoadCallback) {
-            // Store callback to call when texture loads
-            materialUpdateCallbacks.push({ texture: cachedTexture, callback: onLoadCallback });
-        }
-        return cachedTexture;
-    }
-    
-    const texture = textureLoader.load(
-        path,
-        (tex) => {
-            // Texture loaded successfully
-            console.log('Texture loaded:', path);
-            // Call all pending callbacks for this texture
-            materialUpdateCallbacks.forEach((item, index) => {
-                if (item.texture === tex) {
-                    item.callback(tex);
-                    materialUpdateCallbacks.splice(index, 1);
-                }
-            });
-        },
-        undefined,
-        (err) => {
-            console.error('Failed to load texture:', path, err);
-        }
-    );
-    // Set properties
-    texture.magFilter = THREE.NearestFilter;
-    texture.minFilter = THREE.NearestFilter;
-    texture.wrapS = THREE.RepeatWrapping;
-    texture.wrapT = THREE.RepeatWrapping;
-    textureCache[path] = texture;
-    
-    if (onLoadCallback) {
-        materialUpdateCallbacks.push({ texture: texture, callback: onLoadCallback });
-    }
-    
-    return texture;
-}
-
-// Block types - 9 different blocks with texture paths
+// Block types - 9 different blocks
 const blockTypes = {
-    grass: { 
-        top: 'textures/grass.png', 
-        side: 'textures/dirt.jpg', 
-        bottom: 'textures/dirt.jpg', 
-        name: 'Grass' 
-    },
-    dirt: { 
-        top: 'textures/dirt.jpg', 
-        side: 'textures/dirt.jpg', 
-        bottom: 'textures/dirt.jpg', 
-        name: 'Dirt' 
-    },
-    stone: { 
-        top: 'textures/stone.png', 
-        side: 'textures/stone.png', 
-        bottom: 'textures/stone.png', 
-        name: 'Stone' 
-    },
-    wood: { 
-        top: 'textures/dirt.jpg', // Fallback - no wood texture
-        side: 'textures/dirt.jpg', 
-        bottom: 'textures/dirt.jpg', 
-        name: 'Wood',
-        color: 0x8d6e63 // Use color as fallback
-    },
-    sand: { 
-        top: 'textures/sand.png', 
-        side: 'textures/sand.png', 
-        bottom: 'textures/sand.png', 
-        name: 'Sand' 
-    },
-    gravel: { 
-        top: 'textures/gravel.png', 
-        side: 'textures/gravel.png', 
-        bottom: 'textures/gravel.png', 
-        name: 'Gravel' 
-    },
-    cobblestone: { 
-        top: 'textures/cobblestone.png', 
-        side: 'textures/cobblestone.png', 
-        bottom: 'textures/cobblestone.png', 
-        name: 'Cobblestone' 
-    },
-    leaves: { 
-        top: 'textures/leaves.png', 
-        side: 'textures/leaves.png', 
-        bottom: 'textures/leaves.png', 
-        name: 'Leaves' 
-    },
-    glass: { 
-        top: null, 
-        side: null, 
-        bottom: null, 
-        name: 'Glass',
-        color: 0xe3f2fd // Use color for glass
-    }
+    grass: { name: 'Grass' },
+    dirt: { name: 'Dirt' },
+    stone: { name: 'Stone' },
+    wood: { name: 'Wood' },
+    sand: { name: 'Sand' },
+    gravel: { name: 'Gravel' },
+    cobblestone: { name: 'Cobblestone' },
+    leaves: { name: 'Leaves' },
+    glass: { name: 'Glass' }
 };
 
 // Hotbar - 9 slots
@@ -185,47 +87,15 @@ function hasBlock(x, y, z) {
 
 // Create material for a specific face
 function createFaceMaterial(type, faceType) {
-    const blockInfo = blockTypes[type] || blockTypes.dirt;
     const colors = blockColors[type] || blockColors.dirt;
     const isGlass = type === 'glass';
-    const isWood = type === 'wood';
     
     if (isGlass) {
         return new THREE.MeshLambertMaterial({ 
-            color: blockInfo.color, 
+            color: colors.side, 
             transparent: true, 
             opacity: 0.5 
         });
-    }
-    
-    if (isWood) {
-        const color = colors[faceType] || colors.side;
-        return new THREE.MeshLambertMaterial({ color: color });
-    }
-    
-    let texturePath = null;
-    if (faceType === 'top') texturePath = blockInfo.top;
-    else if (faceType === 'bottom') texturePath = blockInfo.bottom;
-    else texturePath = blockInfo.side;
-    
-    if (texturePath) {
-        const fallbackColor = colors[faceType] || colors.side;
-        const material = new THREE.MeshLambertMaterial({ 
-            color: fallbackColor
-        });
-        
-        const texture = loadTexture(texturePath, (loadedTexture) => {
-            material.map = loadedTexture;
-            material.color.setHex(0xffffff);
-            material.needsUpdate = true;
-        });
-        
-        if (texture.image && texture.image.complete && texture.image.naturalWidth > 0) {
-            material.map = texture;
-            material.color.setHex(0xffffff);
-        }
-        
-        return material;
     }
     
     const color = colors[faceType] || colors.side || 0xffffff;
@@ -659,16 +529,10 @@ function createHotbar() {
         const blockInfo = blockTypes[blockType];
         slot.textContent = blockInfo ? blockInfo.name : '';
         
-        // Set background image if texture exists, otherwise use color
-        if (blockInfo && blockInfo.side) {
-            slot.style.backgroundImage = `url(${blockInfo.side})`;
-            slot.style.backgroundSize = 'cover';
-            slot.style.backgroundPosition = 'center';
-        } else if (blockInfo && blockInfo.color) {
-            slot.style.backgroundColor = `#${blockInfo.color.toString(16).padStart(6, '0')}`;
-        } else {
-            slot.style.backgroundColor = '#333';
-        }
+        // Set background color based on block type
+        const colors = blockColors[blockType] || blockColors.dirt;
+        const color = colors.side || 0x333333;
+        slot.style.backgroundColor = `#${color.toString(16).padStart(6, '0')}`;
         
         hotbarContainer.appendChild(slot);
     }
